@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Spartan secret guard — blocks a commit that adds an API key, token or password.
+# Enable once per clone:  git config core.hooksPath .githooks
+# Put real values in .env.local (git-ignored), never in a versioned file.
+# Public-by-design values (Firebase client config, Supabase anon key) are allowed in .gitleaks.toml.
+# Emergency bypass (you own the consequences): SKIP_SECRET_GUARD=1 git commit ...
+set -uo pipefail
+
+[ "${SKIP_SECRET_GUARD:-}" = "1" ] && { echo "secret-guard: bypassed by SKIP_SECRET_GUARD=1"; exit 0; }
+
+root="$(git rev-parse --show-toplevel)"
+cd "$root"
+
+if command -v gitleaks >/dev/null 2>&1; then
+  cfg=()
+  [ -f .gitleaks.toml ] && cfg=(--config .gitleaks.toml)
+  if ! gitleaks git --pre-commit --staged --redact --no-banner "${cfg[@]}"; then
+    cat >&2 <<'MSG'
+
+✋ Commit blocked: a secret was found in the staged changes (value hidden above).
+   1. Remove it from the file and read it from an environment variable instead.
+   2. Keep the real value in .env.local (git-ignored) or in your deploy platform.
+   3. If it was ever pushed, ROTATE it: removing it from the file does not un-leak it.
+   False positive? Add the path or pattern to .gitleaks.toml.
+MSG
+    exit 1
+  fi
+  exit 0
+fi
+
+# Fallback when gitleaks is not installed (brew install gitleaks): a strict regex over added lines.
+pat='AIza[0-9A-Za-z_-]{35}|GOCSPX-[0-9A-Za-z_-]{15,}|sk-[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{36,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+if git diff --cached -U0 --diff-filter=AM | grep -E '^\+[^+]' | grep -Eq "$pat"; then
+  echo "✋ Commit blocked: staged changes contain something that looks like a secret (gitleaks not installed, regex fallback). Install gitleaks for full coverage." >&2
+  exit 1
+fi
+exit 0

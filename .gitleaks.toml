@@ -1,0 +1,27 @@
+title = "Spartan secret guard"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public-by-design client configuration and templates"
+paths = [
+  '''(^|/)google-services\.json$''',
+  '''(^|/)GoogleService-Info\.plist$''',
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.gitleaks\.toml$''',
+]
+regexes = [
+  '''NEXT_PUBLIC_SUPABASE_ANON_KEY\s*[=:]''',
+  '''REPLACE_AT_DEPLOY_TIME''',
+]
+
+# The stock gcp-api-key rule only matches when the key is followed by a quote, space or ';'.
+# Real leaks end differently: "…key=AIza…&libraries=places" (HTML script URL) and
+# "<entry key='geocoder.key'>AIza…</entry>" (XML) slipped through. Match the key anywhere.
+[[rules]]
+id = "google-api-key-any-context"
+description = "Google API key (AIza…) in any context: URL, XML, HTML, TOML, JSON"
+regex = '''AIza[0-9A-Za-z_\-]{35}'''
+entropy = 3.0
+keywords = ["aiza"]

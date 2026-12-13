@@ -12,3 +12,8 @@ out
 build
 .vscode
 bin
+
+# Secrets: real values live in .env.local (never versioned)
+.env
+.env.*
+!.env.example
